@@ -49,6 +49,8 @@ class LiveECGService:
     def start_simulation(self, record_id):
         """Simulate live stream from a MIT-BIH record"""
         self.stop()
+        self.total_samples_written = 0
+        self.record_id = record_id
         dl = DataLoader()
         signal, _, _ = dl.load_record(record_id)
         

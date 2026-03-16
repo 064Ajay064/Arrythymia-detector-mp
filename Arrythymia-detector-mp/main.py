@@ -17,21 +17,32 @@ from sklearn.model_selection import train_test_split
 # Try importing optional libraries for enhanced features
 try:
     from flask import Flask, render_template, jsonify, request
+    from flask.json.provider import DefaultJSONProvider
     FLASK_AVAILABLE = True
 except ImportError:
     FLASK_AVAILABLE = False
     print("Flask not available - web interface disabled")
+
+class NumpyJSONProvider(DefaultJSONProvider):
+    def default(self, o):
+        if isinstance(o, np.integer):
+            return int(o)
+        if isinstance(o, np.floating):
+            return float(o)
+        if isinstance(o, np.bool_):
+            return bool(o)
+        if isinstance(o, np.ndarray):
+            return o.tolist()
+        return super().default(o)
 
 # Import logic from other files
 from config import Config, SEVERITY_HEX_COLORS
 from data_utils import DataLoader, ReportDatabase
 from system_core import ModelTrainer, ArrhythmiaPredictor
 from live_ecg_service import LiveECGService
-from ecg_digitizer import AdvancedECGDigitizer
 
 # Global instances
 report_db = ReportDatabase()
-digitizer = AdvancedECGDigitizer()
 
 # =========================
 # WEB INTERFACE (OPTIONAL)
@@ -39,6 +50,7 @@ digitizer = AdvancedECGDigitizer()
 if FLASK_AVAILABLE:
     # Updated to serve the new frontend directory
     app = Flask(__name__, static_folder='frontend', static_url_path='')
+    app.json = NumpyJSONProvider(app)
     predictor_instance = None
     live_service = LiveECGService()
     # report_db is now global
@@ -106,110 +118,11 @@ if FLASK_AVAILABLE:
     
 
 
-    def _load_signal_from_request(req):
-        """Accepts either uploaded file or JSON body. Returns (signal:list, record_id:str, metadata:dict)."""
-        metadata = {'source_type': 'digital'}
-        
-        # JSON with direct signal or dataset_record_id
-        if req.is_json:
-            data = req.get_json(silent=True) or {}
-            print(f"DEBUG: Received JSON data: {data.keys()}")
-            
-            # Case 1: Load from MIT-BIH Dataset Record ID
-            if 'dataset_record_id' in data:
-                rec_id = str(data['dataset_record_id']).strip()
-                print(f"DEBUG: Attempting to load record {rec_id} from dataset")
-                dl = DataLoader()
-                signal, _, _ = dl.load_record(rec_id)
-                if signal is not None:
-                     print(f"DEBUG: Successfully loaded record {rec_id}, shape: {signal.shape}")
-                     arr = signal.tolist() if hasattr(signal, 'tolist') else list(signal)
-                     return arr, rec_id, metadata
-                else:
-                     print(f"DEBUG: Failed to load record {rec_id}")
-            
-            # Case 2: Direct signal array
-            signal = data.get('signal')
-            record_id = data.get('record_id', 'signal')
-            if isinstance(signal, list) and len(signal) > 0:
-                try:
-                    arr = np.asarray(signal, dtype=float).tolist()
-                    return arr, record_id, metadata
-                except Exception:
-                    pass
-
-        # File upload
-        file = req.files.get('file') if hasattr(req, 'files') else None
-        if file and file.filename:
-            fname = file.filename.lower()
-            # Try CSV
-            if fname.endswith('.csv'):
-                import io
-                content = file.read().decode('utf-8', errors='ignore')
-                try:
-                    arr = np.loadtxt(io.StringIO(content), delimiter=',').astype(float).flatten().tolist()
-                    return arr, file.filename, metadata
-                except Exception:
-                    pass
-            # Try JSON array
-            if fname.endswith('.json'):
-                import json
-                try:
-                    arr = json.load(file)
-                    arr = np.asarray(arr, dtype=float).flatten().tolist()
-                    return arr, file.filename, metadata
-                except Exception:
-                    pass
-            
-            # Try Image (PNG, JPG, JPEG)
-            if fname.endswith(('.png', '.jpg', '.jpeg')):
-                try:
-                    # Save to temp file because opencv needs path
-                    temp_path = os.path.join("temp_upload_" + fname)
-                    file.save(temp_path)
-                    
-                    # Process
-                    signal, meta = digitizer.process_image(temp_path)
-                    
-                    # Cleanup
-                    if os.path.exists(temp_path):
-                        os.remove(temp_path)
-                        
-                    if signal is not None:
-                        metadata['source_type'] = 'image'
-                        metadata['image_meta'] = meta
-                        arr = signal.tolist() if hasattr(signal, 'tolist') else list(signal)
-                        return arr, file.filename, metadata
-                except Exception as e:
-                    print(f"Image processing error: {e}")
-                    pass
-        return None, None, None
-
     def _report_to_json(report, signal=None):
         out = dict(report)
         if signal is not None:
             out['signal'] = signal
         return out
-
-    @app.route('/predict', methods=['POST'])
-    @app.route('/api/predict', methods=['POST'])
-    @app.route('/analyze', methods=['POST'])
-    @app.route('/api/analyze', methods=['POST'])
-    def predict_endpoint():
-        predictor = _ensure_predictor()
-        signal, record_id, metadata = _load_signal_from_request(request)
-        if signal is None:
-            return jsonify({ 'error': 'No valid ECG provided. Upload a CSV/JSON array or ECG image.' }), 400
-        
-        report = predictor.predict_from_signal(
-            np.asarray(signal, dtype=float), 
-            record_id=record_id or 'signal', 
-            show_plots=False,
-            global_metadata=metadata
-        )
-        final_report = _report_to_json(report, signal=signal)
-        report_db.save_report(final_report)
-        return jsonify(final_report)
     
     @app.route('/api/stop_analysis', methods=['POST'])
     def stop_analysis_endpoint():
@@ -303,44 +216,50 @@ if FLASK_AVAILABLE:
     @app.route('/api/live/start', methods=['POST'])
     def live_start():
         data = request.get_json() or {}
-        mode = data.get('mode', 'simulation')
         
         # Reset events
         global latest_events, analysis_active
         latest_events = []
         analysis_active = True
         
-        if mode == 'serial':
-            port = data.get('port', 'COM3')
-            success = live_service.connect_serial(port)
-        else:
-            rec_id = str(data.get('record_id', '100'))
-            success = live_service.start_simulation(rec_id)
+        # Reset predictor state
+        predictor = _ensure_predictor()
+        predictor.reset_state()
+        
+        rec_id = str(data.get('record_id', '100'))
+        # ONLY simulation allowed
+        success = live_service.start_simulation(rec_id)
             
         if success:
             # Start background analysis thread if not running
             threading.Thread(target=_background_analysis, daemon=True).start()
-            return jsonify({'status': 'started', 'mode': mode})
-        return jsonify({'error': 'Failed to start'}), 400
+            return jsonify({'status': 'started', 'mode': 'simulation'})
+        return jsonify({'error': 'Failed to start simulation'}), 400
 
     @app.route('/api/live/stop', methods=['POST'])
     def live_stop():
         global analysis_active, latest_events
+        
+        predictor = _ensure_predictor()
+        predictor.cancel_analysis()
+        
         live_service.stop()
         analysis_active = False
         
-        # Generate Report for report.html
+        # Count total beats explicitly from exact events + normal events inferred or just use predictor counter
+        predictor = _ensure_predictor()
+        total_beats = predictor.beat_counter if predictor else 0
+        
+        # Generate Report exactly matched to session
         report = {
-            'record_id': 'Live Session',
-            'total_beats': _estimate_total_beats(live_service.total_samples_written),
+            'record_id': live_service.record_id if hasattr(live_service, 'record_id') else 'Simulation Session',
+            'total_beats': total_beats,
             'abnormal_events': latest_events, # These already have class_name, severity
             'signal': [x[0] if isinstance(x, (list, tuple, np.ndarray)) else x for x in live_service.get_session_data()], # Flatten to 1D (Lead II)
             'generated_at': time.strftime('%Y-%m-%d %H:%M:%S')
         }
         
-        # Calculate roughly
         if latest_events:
-            # Find top abnormality
             cnts = {}
             for e in latest_events:
                 c = e.get('class_name', 'Unknown')
@@ -348,13 +267,16 @@ if FLASK_AVAILABLE:
             top = max(cnts, key=cnts.get)
             report['top_abnormality'] = top
         
-        # Save to Persistent DB only if we have data
-        if live_service.total_samples_written > 0:
+        # Save to Persistent DB
+        if total_beats > 0 or live_service.total_samples_written > 0:
             report_db.save_report(report)
         else:
             print("⚠️ Live session stopped with no data - skipping report save.")
             
-        return jsonify({'status': 'stopped'})
+        # Flush in memory session results
+        latest_events = []
+            
+        return jsonify({'status': 'success'})
 
 
     def _estimate_total_beats(samples):
@@ -441,9 +363,14 @@ if FLASK_AVAILABLE:
                 # So start = head - buffer_len
                 abs_start = current_head - buffer_len
                 
-                sig = np.array(data)
+                sig_raw = np.array(data)
                 
-                # Detect peaks
+                # PREPROCESS Snapshot: Bandpass + Normalize
+                # This ensures predict_beat and validator receive expected signal levels
+                sig_filt = processor.bandpass_filter(sig_raw)
+                sig = processor.normalize_signal(sig_filt)
+                
+                # Detect peaks on normalized signal
                 peaks = processor.detect_r_peaks(sig)
                 
                 new_events = []
@@ -466,6 +393,8 @@ if FLASK_AVAILABLE:
                                 'class_name': res['class_name'],
                                 'severity': res['severity'],
                                 'confidence': res['confidence'],
+                                'metrics': res.get('metrics', {}),
+                                'explanation': res.get('explanation', ''),
                                 'attention_weights': res.get('attention_weights', [])
                             }
                             
@@ -474,7 +403,7 @@ if FLASK_AVAILABLE:
                             
                             # Log
                             if res['class'] != 'N':
-                                print(f"🔴 Abnormal Beat at {abs_idx}: {res['class_name']}")
+                                print(f"🔴 Abnormal Beat {abs_idx}: {res['class_name']} | Conf: {res['confidence']:.2f} | P: {np.round(res['probabilities'], 2)}")
                 
                 # Cleanup cache (keep last 1000 beats)
                 if len(analyzed_beats) > 1000:
@@ -544,9 +473,9 @@ def generate_comprehensive_report():
         # Use existing analysis
         print(f"\n📊 Loading existing analysis from dashboard...")
         try:
-            import json
-            with open('frontend/latest_report.json', 'r') as f:
-                report = json.load(f)
+            report = report_db.get_latest_report()
+            if not report:
+                raise Exception("No report in DB")
             print("✅ Loaded existing analysis")
         except:
             print("❌ No existing analysis found. Please run analysis first.")

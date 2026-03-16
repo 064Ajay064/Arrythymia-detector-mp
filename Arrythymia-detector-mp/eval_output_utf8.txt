@@ -1,0 +1,109 @@
+﻿python : WARNING:tensorflow:From C:\
+Users\ajayk\OneDrive\Documents\MP 
+FINAL REVIEW\Arrythymia-detector-mp\
+venv\Lib\site-packages\keras\src\bac
+kend\tensorflow\core.py:232: The 
+name tf.placeholder is deprecated. 
+Please use tf.compat.v1.placeholder 
+instead.
+At line:1 char:26
++ ... env\Scripts\Activate; python 
+evaluate_model.py > eval_output.txt 
+2>&1
++                           ~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~
+    + CategoryInfo          : NotSp 
+   ecified: (WARNING:tensorf...hol  
+  der instead.:String) [], Remote   
+ Exception
+    + FullyQualifiedErrorId : Nativ 
+   eCommandError
+ 
+
+Loading data...
+Loading 48 records...
+Error loading 102: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/102.hea'
+Error loading 103: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/103.hea'
+Error loading 104: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/104.hea'
+Error loading 105: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/105.hea'
+Error loading 106: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/106.hea'
+Error loading 107: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/107.hea'
+Error loading 108: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/108.hea'
+Error loading 109: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/109.hea'
+Error loading 111: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/111.hea'
+Error loading 112: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/112.hea'
+Error loading 113: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/113.hea'
+Error loading 114: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/114.hea'
+Error loading 115: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/115.hea'
+Error loading 116: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/116.hea'
+Error loading 117: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/117.hea'
+Error loading 118: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/118.hea'
+Error loading 119: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/119.hea'
+Error loading 121: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/121.hea'
+Error loading 122: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/122.hea'
+Error loading 123: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/123.hea'
+Error loading 124: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/124.hea'
+Error loading 200: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/200.hea'
+Error loading 201: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/201.hea'
+Error loading 202: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/202.hea'
+Error loading 203: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/203.hea'
+Error loading 205: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/205.hea'
+Error loading 207: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/207.hea'
+Error loading 208: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/208.hea'
+Error loading 209: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/209.hea'
+Error loading 210: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/210.hea'
+Error loading 212: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/212.hea'
+Error loading 213: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/213.hea'
+Error loading 214: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/214.hea'
+Error loading 215: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/215.hea'
+Error loading 217: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/217.hea'
+Error loading 219: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/219.hea'
+Error loading 220: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/220.hea'
+Error loading 221: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/221.hea'
+Error loading 222: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/222.hea'
+Error loading 223: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/223.hea'
+Error loading 228: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/228.hea'
+Error loading 230: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/230.hea'
+Error loading 231: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/231.hea'
+Error loading 232: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/232.hea'
+Error loading 233: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/233.hea'
+Error loading 234: [Errno 2] No such file or directory: 'C:/Users/ajayk/OneDrive/Documents/MP FINAL REVIEW/Arrythymia-detector-mp/mitdb/234.hea'
+
+Dataset created: 4141 samples
+Input Shape: (4141, 288, 2)
+Features shape: (4141, 4)
+Class distribution: {np.int64(0): np.int64(4098), np.int64(1): np.int64(36), np.int64(2): np.int64(1), np.int64(4): np.int64(6)}
+Test Set Size: 4141 samples
+Loading model...
+Evaluating...
+
+[1m 1/65[0m [37m====================[0m [1m23s[0m 373ms/step
+[1m 7/65[0m [32m==[0m[37m==================[0m [1m0s[0m 9ms/step   
+[1m13/65[0m [32m====[0m[37m================[0m [1m0s[0m 9ms/step
+[1m19/65[0m [32m=====[0m[37m===============[0m [1m0s[0m 9ms/step
+[1m26/65[0m [32m========[0m[37m============[0m [1m0s[0m 9ms/step
+[1m32/65[0m [32m=========[0m[37m===========[0m [1m0s[0m 9ms/step
+[1m38/65[0m [32m===========[0m[37m=========[0m [1m0s[0m 9ms/step
+[1m44/65[0m [32m=============[0m[37m=======[0m [1m0s[0m 9ms/step
+[1m50/65[0m [32m===============[0m[37m=====[0m [1m0s[0m 9ms/step
+[1m57/65[0m [32m=================[0m[37m===[0m [1m0s[0m 9ms/step
+[1m63/65[0m [32m===================[0m[37m=[0m [1m0s[0m 9ms/step
+[1m65/65[0m [32m====================[0m[37m[0m [1m0s[0m 13ms/step
+[1m65/65[0m [32m====================[0m[37m[0m [1m1s[0m 13ms/step
+Test Accuracy: 84.98%
+
+============================================================
+CLASSIFICATION REPORT
+============================================================
+                          precision    recall  f1-score   support
+
+             Normal Beat     0.9991    0.8499    0.9185      4098
+Supraventricular Ectopic     0.0527    0.9444    0.0999        36
+     Ventricular Ectopic     0.1111    1.0000    0.2000         1
+           Unknown/Paced     1.0000    0.1667    0.2857         6
+
+                accuracy                         0.8498      4141
+               macro avg     0.5407    0.7403    0.3760      4141
+            weighted avg     0.9907    0.8498    0.9103      4141
+

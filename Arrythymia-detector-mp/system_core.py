@@ -362,11 +362,16 @@ class PhysiologicalValidator:
         final_class = pred_class
         
         # --- CONSTRAINT CONSTANTS ---
-        # Normal/Narrow QRS limit: 120ms
-        WIDTH_THRESHOLD = 110 # Slightly tighter than 120ms to be safe
+        # Normal/Narrow QRS limit: 120ms. Standard clinical is 120ms.
+        WIDTH_THRESHOLD = 120.0 
         # Prematurity thresholds
-        PREMATURE_S_THRESH = 0.90 # < 90% of avg
-        PREMATURE_V_THRESH = 0.80 # < 80% of avg
+        PREMATURE_S_THRESH = 0.95 
+        PREMATURE_V_THRESH = 0.85 
+        
+        # --- MODEL BYPASS ---
+        # If the model is extremely confident, we give it much more leeway.
+        if confidence > 0.92:
+            return pred_class, confidence, "High-Confidence Model Prediction"
         
         # 1. Unknown/Paced (Class Q - 4)
         if is_paced:
@@ -377,7 +382,11 @@ class PhysiologicalValidator:
             # and QRS is Narrow -> likely Normal beat with noise/artifact.
             if qrs_width < WIDTH_THRESHOLD:
                 final_class = 0
-                reason.append(f"Downgraded Q->N (Narrow QRS {qrs_width:.1f}ms, Not Paced)")
+                reason.append(f"Downgraded Q->N (Narrow QRS {qrs_width:.1f}ms)")
+            else:
+                 # It's wide and Q... might be real Wide QRS Unknown or just Noise.
+                 # We keep it as Q but the UI/Severity will handle it.
+                 pass
 
         # 2. Ventricular Ectopic (Class V - 2)
         # Constraint: Must be Wide (>120ms) AND usually Premature
@@ -412,6 +421,12 @@ class PhysiologicalValidator:
                 if confidence < 0.80:
                     final_class = 0
                     reason.append("Downgraded F->N (Regular + Narrow)")
+            
+            # Correction: If predicted Fusion but is VERY Wide and VERY Premature -> Likely full PVC (V)
+            # True fusion beats in MIT-BIH are usually intermediate in width.
+            elif qrs_width > 140 and ratio < 0.85:
+                final_class = 2
+                reason.append(f"Corrected F->V (Wide {qrs_width:.1f}ms + Premature)")
 
         # 5. Normal (Class N - 0)
         # Constraint: Regular and Narrow.
@@ -459,6 +474,18 @@ class ArrhythmiaPredictor:
         }
         
         self.load_model(model_path)
+
+    def reset_state(self):
+        """Reset internal counters and state for a new simulation session."""
+        self.stop_requested = False
+        self.beat_counter = 0
+        self.last_peak_features = {
+            'last_peak_time': 0,
+            'prev_rr': 0.8,
+            'rr_history': collections.deque(maxlen=5),
+            'last_class': 0
+        }
+        print("🔄 Predictor state reset for new session.")
     
     def cancel_analysis(self):
         """Signal the predictor to stop the current analysis immediately"""
@@ -593,14 +620,17 @@ class ArrhythmiaPredictor:
         # Check for Paced Spike (Derivative check)
         is_paced = self._check_paced(signal_primary)
         
+        # LOGS FOR DEBUGGING
+        # print(f"DEBUG: Beat Width={qrs_width_ms:.1f}ms, Paced={is_paced}")
+        
         rr_metrics = {
-            'rr_pre': current_rr,
-            'rr_avg': rr_avg,
-            'rr_ratio': current_rr / (rr_avg + 1e-5)
+            'rr_pre': float(current_rr),
+            'rr_avg': float(rr_avg),
+            'rr_ratio': float(current_rr / (rr_avg + 1e-5))
         }
         morph_metrics = {
-            'qrs_width_ms': qrs_width_ms,
-            'is_paced': is_paced
+            'qrs_width_ms': float(qrs_width_ms),
+            'is_paced': bool(is_paced)
         }
         
         # Update state for next
@@ -614,26 +644,27 @@ class ArrhythmiaPredictor:
         logits, attention = self.model.predict([ecg_input, feats], verbose=0)
         
         # Temperature & Softmax
-        logits = logits[0] / 1.2
-        exp_logits = np.exp(logits - np.max(logits))
+        # STRICT SOFTMAX: P(class_i) = e^(z_i) / Σ e^(z_j)
+        logits = logits[0]
+        exp_logits = np.exp(logits - np.max(logits)) # np.max for stability, mathematically identical
         probabilities = exp_logits / np.sum(exp_logits)
         
         # 4. Neural Network Classification (Hierarchical)
-        # Priority: V > F > S > Q > N (with optimized thresholds)
+        # SVEB SENSITIVITY BOOST: Lower threshold to find more Atrial Ectopic results
         temp_class = 0
         temp_conf = probabilities[0]
         
         if probabilities[2] >= 0.35: temp_class = 2; temp_conf = probabilities[2] # V
-        elif probabilities[3] >= 0.45: temp_class = 3; temp_conf = probabilities[3] # F
-        elif probabilities[1] >= 0.50: temp_class = 1; temp_conf = probabilities[1] # S
-        elif probabilities[4] >= 0.45: temp_class = 4; temp_conf = probabilities[4] # Q
+        elif probabilities[3] >= 0.40: temp_class = 3; temp_conf = probabilities[3] # F
+        elif probabilities[1] >= 0.25: temp_class = 1; temp_conf = probabilities[1] # S (SVEB) - sensitive
+        elif probabilities[4] >= 0.50: temp_class = 4; temp_conf = probabilities[4] # Q
         else: temp_class = 0; temp_conf = probabilities[0]
         
         # 5. Physiological Validation (Rule Layer)
         final_class, final_conf, reason = PhysiologicalValidator.validate(
             temp_class, temp_conf, rr_metrics, morph_metrics
         )
-        
+
         # 6. Final Outputs
         class_label = INDEX_TO_AAMI[final_class]
         class_name = CLASS_NAMES[class_label]
@@ -643,6 +674,9 @@ class ArrhythmiaPredictor:
         severity = self._calculate_severity(final_class, final_conf, metadata)
         if severity in ["HIGH", "CRITICAL"]:
             self.alert_system.trigger_alert(severity, class_name, final_conf)
+
+        if reason != "Physiological Valid":
+            print(f"🔬 Val: {temp_class}->{final_class} | Conf: {final_conf:.2f} | Reason: {reason} | QRS: {qrs_width_ms:.1f}ms")
 
         self.beat_counter += 1
         return {
@@ -657,29 +691,34 @@ class ArrhythmiaPredictor:
         }
 
     def _measure_qrs_width(self, sig):
-        # Center is approx len(sig)/2 if centered window. 
-        # But extracts are R-peak centered.
-        center = len(sig) // 2
-        # Use simple thresholding around center
+        # The peak is located at PRE_SEC (e.g. 0.2s) mark in the extracted window
+        peak_sample = int(Config.PRE_SEC * Config.FS)
+        center = peak_sample
         max_val = np.abs(sig[center])
-        if max_val == 0: return 0
-        threshold = 0.5 * max_val
+        if max_val < 0.1: return 0 # Noise floor
+        
+        # Use 70% threshold (instead of 50%) for tighter measurement in noisy environments
+        threshold = 0.7 * max_val
+        
+        # Limit search to +/- 75ms (27 samples) around center to avoid P/T waves
+        search_limit = 27
         
         # Search left
         left = center
-        while left > 0 and np.abs(sig[left]) > threshold: left -= 1
+        while left > max(0, center - search_limit) and np.abs(sig[left]) > threshold: left -= 1
         
         # Search right
         right = center
-        while right < len(sig)-1 and np.abs(sig[right]) > threshold: right += 1
+        while right < min(len(sig)-1, center + search_limit) and np.abs(sig[right]) > threshold: right += 1
         
-        width_samples = right - left
-        return (width_samples / Config.FS) * 1000.0
+        width_samples = int(right - left)
+        width_ms = (width_samples / Config.FS) * 1000.0
+        return float(width_ms)
 
     def _check_paced(self, sig):
         # Look for extreme derivative spike
         diff = np.diff(sig)
-        return np.max(np.abs(diff)) > 5.0 # Threshold depends on norm. Assuming Z-score.
+        return np.max(np.abs(diff)) > 40.0 # Extremely high threshold to ensure only clear artificial spikes trigger it
     
     def _calculate_severity(self, pred_class, confidence, metadata):
         """Calculate alert severity"""
@@ -691,6 +730,9 @@ class ArrhythmiaPredictor:
                 return "CRITICAL"
             return "HIGH"
         
+        if pred_class == 4: # Class Q
+            return "LOW" if confidence < 0.7 else "MODERATE"
+            
         if confidence > Config.ALERT_THRESHOLD_HIGH:
             return "HIGH"
         elif confidence > Config.ALERT_THRESHOLD_MODERATE:

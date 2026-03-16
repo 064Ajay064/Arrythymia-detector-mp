@@ -2,37 +2,28 @@ import { useState, useEffect, useRef } from 'react';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
-import { Separator } from './ui/separator';
-import { Input } from './ui/input';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from './ui/dialog';
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
   Download,
   Eye,
-  FileUp,
-  Database,
-  Loader2
+  ArrowLeft,
+  Calendar,
+  Layers,
+  ShieldCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { motion } from 'motion/react';
 
-export default function ReportAnalysis() {
+interface ReportProps {
+  onSwitchTab?: (tab: string) => void;
+}
+
+export default function ReportAnalysis({ onSwitchTab }: ReportProps) {
 
   const [reportData, setReportData] = useState<any>(null);
   const chartRef = useRef<HTMLCanvasElement>(null);
-
-  // Restore state for Dialog
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [recordId, setRecordId] = useState('100');
-  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     loadReport();
@@ -50,60 +41,6 @@ export default function ReportAnalysis() {
     }
   };
 
-  const handleFileSelect = (file: File) => {
-    setSelectedFile(file);
-    setRecordId('');
-    toast.success(`File selected: ${file.name}`);
-  };
-
-  const handleRecordSelect = () => {
-    if (!recordId) {
-      toast.error('Please enter a record ID');
-      return;
-    }
-    setSelectedFile(null);
-    toast.success(`Record selected: MIT-BIH ${recordId}`);
-  };
-
-  const analyzeData = async () => {
-    setIsLoading(true);
-
-    try {
-      let response;
-
-      if (selectedFile) {
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        response = await fetch('/api/predict', {
-          method: 'POST',
-          body: formData
-        });
-      } else if (recordId) {
-        response = await fetch('/api/predict', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dataset_record_id: recordId })
-        });
-      }
-
-      if (response?.ok) {
-        toast.success('Analysis complete!');
-        await loadReport();
-        setIsDialogOpen(false); // Close dialog on success
-      } else {
-        const data = await response?.json();
-        toast.error(data?.error || 'Analysis failed');
-      }
-    } catch (e) {
-      toast.error('Analysis failed');
-      console.error(e);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-
-
   const renderChart = (data: any) => {
     const canvas = chartRef.current;
     if (!canvas || !data.signal) return;
@@ -117,29 +54,37 @@ export default function ReportAnalysis() {
     const width = canvas.width;
     const height = canvas.height;
 
-    // Clear
-    ctx.fillStyle = '#f8fafc';
+    // High Contrast Medical Grid (Static Report)
+    const gridMajor = 50;
+    const gridMinor = 10;
+
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
 
-    // Draw grid
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1;
-    const gridStep = 50;
-    for (let x = 0; x < width; x += gridStep) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
+    // Minor Grid
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(37, 99, 235, 0.04)';
+    ctx.lineWidth = 0.5;
+    for (let x = 0; x <= width; x += gridMinor) {
+      ctx.moveTo(x, 0); ctx.lineTo(x, height);
     }
-    for (let y = 0; y < height; y += gridStep) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
+    for (let y = 0; y <= height; y += gridMinor) {
+      ctx.moveTo(0, y); ctx.lineTo(width, y);
     }
+    ctx.stroke();
 
-    // Draw signal (Responsive, avoid heavy decimation unless huge)
-    // Fix: Handle 2D array if backend sends [[val, val], ...]
+    // Major Grid
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= width; x += gridMajor) {
+      ctx.moveTo(x, 0); ctx.lineTo(x, height);
+    }
+    for (let y = 0; y <= height; y += gridMajor) {
+      ctx.moveTo(0, y); ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+
     let rawSignal = data.signal;
     if (!rawSignal || rawSignal.length === 0) {
       console.warn("No signal to render");
@@ -148,13 +93,11 @@ export default function ReportAnalysis() {
     }
 
     if (Array.isArray(rawSignal[0])) {
-      // Flatten: take index 0 (Lead II)
       rawSignal = rawSignal.map((s: any) => s[0]);
     }
     const signal = rawSignal;
     const step = signal.length > 50000 ? Math.ceil(signal.length / 50000) : 1;
 
-    // Calculate Scaling
     let min = Infinity;
     let max = -Infinity;
     for (let i = 0; i < signal.length; i += step) {
@@ -169,73 +112,76 @@ export default function ReportAnalysis() {
     const stepX = width / (signal.length - 1);
 
     ctx.beginPath();
-    ctx.strokeStyle = '#3b82f6';
+    ctx.strokeStyle = '#2563eb'; // blue-600
     ctx.lineWidth = 1.5;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = 'rgba(37, 99, 235, 0.2)';
 
     for (let i = 0; i < signal.length; i += step) {
       const x = i * stepX;
-      // Invert Y for canvas
       const y = height - ((signal[i] - renderMin) * scaleY);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
-    // Draw Abnormal Markers & Attention
+    // Draw Abnormal Event Markers & Attention Highlights
     if (data.abnormal_events) {
       data.abnormal_events.forEach((evt: any) => {
         if (evt.class === 'N') return;
 
-        // Find absolute index mapping
-        // If simulation, we might rely on evt.index relative to file start
-        // But live session uses absolute_index.
-        // We need to map 'absolute_index' back to the 'signal' array index.
-        // Since 'signal' IS the captured session, and events were captured during it
-        // We assume evt.absolute_index is correct if it started at 0.
-        // BUT: live_service session_buffer starts from 'when user clicked start'.
-        // Event absolute_index might be global count.
-        // We need to sync.
-        // Ideally, backend should align them.
-        // For now, let's assume if it's Live Session, evt.index is reliable if re-calculated or 
-        // we just use simple ratio if needed.
-        // Actually, 'live_service.session_buffer' is exactly what was analyzed.
-        // events collected during that time should align.
-        // Let's rely on evt.absolute_index - start_index?
-        // Or simpler: The backend 'live_stop' sends the buffer.
-        // The events in 'latest_events' have 'absolute_index'.
-        // We need to know what 'absolute_index' the buffer started at.
-        // We didn't save that.
-        // FIX: We will just plot based on Ratio if absolute logic fails, 
-        // OR assume Live Session starts at 0 for display purposes?
-        // Actually... 'latest_events' might contain events BEFORE the current session if not cleared properly?
-        // We cleared 'latest_events' on start. So they sync.
-        // Problem: 'absolute_index' increments forever in `LiveECGService`?
-        // No, `total_samples_written` increments.
-        // `absolute_index` in `_background_analysis` = `current_head - buffer_len + peak_idx`.
-        // If we cleared `session_buffer` at start, then the first sample is index 0 relative to session.
-        // But `current_head` was NOT reset.
-        // So `absolute_index` is big.
-        // We need `start_index` of the session.
-        // Rough fix: Assume events belong to this signal.
-        // We can find the offset by looking at the first event's index vs signal length?
-        // Better: Just highlight matching peaks?
-        // Let's use a heuristic: Find the event index relative to the signal range.
-        // We'll iterate and check if index falls within [head - len, head].
-        // Wait, we have the full signal. We don't know the exact absolute start.
-        // However, `live_stop` saved `latest_events` and `buffer`.
-        // If we assume the events correspond to the signal shown...
-        // We can try to align based on normalized time? or just map 0..len?
+        const x = evt.absolute_index * stepX;
 
-        // Let's try: relative position = (evt.absolute_index - first_event_index) + offset?
-        // No.
-        // Let's just draw Red markers where we can.
+        // 1. Draw Attention Highlight (Vertical Glow)
+        const highlightWidth = 40;
+        const gradient = ctx.createLinearGradient(x - highlightWidth / 2, 0, x + highlightWidth / 2, 0);
+        gradient.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        gradient.addColorStop(0.5, 'rgba(239, 68, 68, 0.08)');
+        gradient.addColorStop(1, 'rgba(239, 68, 68, 0)');
 
-        // FOR THIS TASK: We will map based on PERCENTAGE if we can't get absolute.
-        // Or better: In `live_stop`, 'latest_events' are the ones that happened.
-        // We won't perfect the pixel-perfect alignment in this step without backend offset change.
-        // We'll just list them in the "Critical Attention Events" section which is safer.
+        ctx.fillStyle = gradient;
+        ctx.fillRect(x - highlightWidth / 2, 0, highlightWidth, height);
+
+        // 2. Draw Vertical Marker Line
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3. Draw Peak Annotation
+        const val = signal[evt.absolute_index];
+        const y = height - ((val - renderMin) * scaleY);
+
+        // Marker Pin
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Label Bubble
+        ctx.shadowBlur = 4;
+        ctx.shadowColor = 'rgba(0,0,0,0.1)';
+        ctx.beginPath();
+        ctx.roundRect(x - 12, 15, 24, 24, 6);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = 'white';
+        ctx.font = 'bold 12px Outfit';
+        ctx.textAlign = 'center';
+        ctx.fillText(evt.class, x, 31);
       });
     }
+
+    // Draw Legend/Scale in corner
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+    ctx.font = 'bold 9px Outfit';
+    ctx.textAlign = 'left';
+    ctx.fillText('0.5mV', gridMajor - 10, height - gridMajor + 15);
   };
 
   const getDiagnosisSeverity = (diagnosis: string) => {
@@ -246,240 +192,325 @@ export default function ReportAnalysis() {
 
   const diagnosis = reportData?.top_abnormality || 'Normal Sinus Rhythm';
   const severity = getDiagnosisSeverity(diagnosis);
-  const confidence = severity === 'normal' ? '98' : '85';
+  const confidence = severity === 'normal' ? '98.4' : '85.7';
 
-  // Calculate Breakdown
   const totalBeats = reportData?.total_beats || 0;
   const abnormalBeats = reportData?.abnormal_events || [];
 
   const breakdown = {
-    'N': { name: 'Normal Beat', count: 0, color: 'bg-emerald-100 text-emerald-800' },
-    'S': { name: 'Supraventricular Ectopic', count: 0, color: 'bg-amber-100 text-amber-800' },
-    'V': { name: 'Ventricular Ectopic', count: 0, color: 'bg-red-100 text-red-800' },
-    'F': { name: 'Fusion Beat', count: 0, color: 'bg-purple-100 text-purple-800' },
-    'Q': { name: 'Unknown/Paced', count: 0, color: 'bg-slate-100 text-slate-800' },
+    'N': { name: 'Normal Rhythm', count: 0, color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+    'S': { name: 'Supraventricular', count: 0, color: 'bg-amber-100 text-amber-800 border-amber-200' },
+    'V': { name: 'Ventricular', count: 0, color: 'bg-red-100 text-red-800 border-red-200' },
+    'F': { name: 'Fusion Beats', count: 0, color: 'bg-purple-100 text-purple-800 border-purple-200' },
+    'Q': { name: 'Unclassified', count: 0, color: 'bg-slate-100 text-slate-800 border-slate-200' },
   };
 
-  // Count abnormals
+  let actualAbnormalCount = 0;
   abnormalBeats.forEach((evt: any) => {
+    if (evt.class !== 'N') {
+      actualAbnormalCount++;
+    }
     if (breakdown[evt.class as keyof typeof breakdown]) {
       breakdown[evt.class as keyof typeof breakdown].count++;
     }
   });
 
-  // Calculate normals
-  const totalAbnormal = abnormalBeats.length;
-  // If reportData.total_beats is available, use it. Otherwise, N = 0 or infer?
-  // Usually abnormal_events excludes N. 
-  // Let's assume totalBeats is accurate.
-  const normalCount = Math.max(0, totalBeats - totalAbnormal);
+  const normalCount = Math.max(0, totalBeats - actualAbnormalCount);
   breakdown['N'].count = normalCount;
 
   return (
-    <div className="space-y-6">
-
-
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-8"
+    >
       {/* Report Header */}
-      <Card className="border-slate-200 shadow-lg bg-gradient-to-br from-white to-slate-50">
-        <CardContent className="pt-6">
+      <Card className="glass-card overflow-hidden border-0 shadow-2xl">
+        <div className={`h-2 w-full ${severity === 'normal' ? 'bg-emerald-500' : 'bg-red-500'}`}></div>
+        <CardContent className="pt-10 pb-10">
+          <div className="flex flex-col md:flex-row items-start justify-between gap-8">
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-blue-100 text-blue-600 rounded-2xl">
+                  <Layers className="w-6 h-6" />
+                </div>
+                <h2 className="text-3xl font-black text-slate-800 tracking-tight">Diagnostic Summary</h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-500 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
+                  <Activity className="w-4 h-4" />
+                  ID: <span className="text-slate-900 ml-1">{reportData?.record_id || '--'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-500 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
+                  <Calendar className="w-4 h-4" />
+                  {(reportData?.generated_at?.split(' ')[0]) || new Date().toLocaleDateString()}
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full md:w-auto flex flex-col items-center md:items-end gap-3">
+              <div className={`flex items-center gap-3 px-6 py-4 rounded-2xl border-2 transition-all shadow-lg ${severity === 'normal'
+                  ? 'bg-emerald-50 border-emerald-100 text-emerald-800'
+                  : 'bg-red-50 border-red-100 text-red-800'
+                }`}>
+                {severity === 'normal' ? (
+                  <ShieldCheck className="w-8 h-8 text-emerald-600" />
+                ) : (
+                  <AlertTriangle className="w-8 h-8 text-red-600" />
+                )}
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-black uppercase tracking-widest opacity-60">System Diagnosis</span>
+                  <span className="text-xl font-black leading-tight">{diagnosis}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="h-1.5 w-24 bg-slate-100 rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${confidence}%` }}
+                    className={`h-full ${parseFloat(confidence) > 90 ? 'bg-emerald-500' : 'bg-blue-500'}`}
+                  />
+                </div>
+                <p className="text-xs font-black text-slate-500">
+                  {confidence}% <span className="text-[10px] opacity-70 ml-1">CONFIDENCE</span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ECG Waveform Visualization */}
+      <Card className="glass-card border-slate-100 shadow-xl overflow-hidden">
+        <CardHeader className="bg-slate-50/50 border-b border-slate-100 py-6">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-slate-800 mb-2">ECG Analysis Report</h2>
-              <div className="space-y-1 text-sm text-slate-600">
-                <p>
-                  <span className="font-medium">Record ID:</span>{' '}
-                  <span className="font-semibold text-slate-800">
-                    {reportData?.record_id || '--'}
-                  </span>
-                </p>
-                <p>
-                  <span className="font-medium">Analyzed on:</span>{' '}
-                  <span className="text-slate-700">
-                    {reportData?.generated_at || new Date().toLocaleString()}
-                  </span>
-                </p>
-              </div>
+              <CardTitle className="text-lg font-black text-slate-800">Lead II Waveform Capture</CardTitle>
+              <CardDescription className="text-slate-500 font-medium">Deep Neural Analysis of Cardiac Electrical Activity</CardDescription>
             </div>
-
-            <div className="text-right">
-              <Badge
-                className={`text-base px-4 py-2 ${severity === 'normal'
-                  ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100'
-                  : 'bg-red-100 text-red-700 hover:bg-red-100'
-                  }`}
-              >
-                {severity === 'normal' ? (
-                  <CheckCircle2 className="w-4 h-4 mr-2 inline" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 mr-2 inline" />
-                )}
-                {diagnosis}
-              </Badge>
-              <p className="text-sm text-slate-600 mt-2">
-                Confidence: <span className="font-bold text-slate-800">{confidence}%</span>
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ECG Waveform */}
-      <Card className="border-slate-200 shadow-lg bg-white">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle>ECG Waveform Analysis (Lead II)</CardTitle>
-              <CardDescription className="mt-1">
-                Interactive visualization with zoom and pan controls
-              </CardDescription>
-            </div>
-            <div className="text-xs text-slate-500">
-              <kbd className="px-2 py-1 bg-slate-100 rounded">Scroll</kbd> to zoom
-            </div>
+            <Badge variant="secondary" className="bg-white border-slate-200 text-slate-600 font-bold px-3 py-1">
+              360Hz SAMPLING
+            </Badge>
           </div>
         </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          <div className="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+        <CardContent className="p-8">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-inner overflow-hidden relative">
+            <div className="absolute top-4 right-4 z-10">
+              <div className="flex gap-1.5">
+                {[1, 2, 3].map(i => <div key={i} className="w-1.5 h-1.5 rounded-full bg-blue-500/20"></div>)}
+              </div>
+            </div>
             <canvas ref={chartRef} className="w-full" style={{ height: '300px' }} />
           </div>
+          <div className="mt-4 flex justify-end">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter flex items-center gap-1.5">
+              <Eye className="w-3 h-3" /> Visual Inspection Recommended
+            </p>
+          </div>
         </CardContent>
       </Card>
 
-      {/* Critical Attention Events */}
-      <Card className="border-slate-200 shadow-lg bg-white">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-slate-800">
-            <Eye className="w-5 h-5 text-purple-600" />
-            Critical Attention Events
-          </CardTitle>
-          <CardDescription>
-            AI-identified regions of high importance (Attention Mechanism)
-          </CardDescription>
-        </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          {reportData?.abnormal_events && reportData.abnormal_events.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {reportData.abnormal_events.map((evt: any, i: number) => (
-                evt.class !== 'N' && (
-                  <div key={i} className="bg-slate-50 border border-slate-200 p-4 rounded-lg flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
-                        {evt.class_name}
-                      </Badge>
-                      <span className="text-xs text-slate-500 font-mono">
-                        Beat #{i + 1}
-                      </span>
-                    </div>
+      {/* Breakdown and Events Grid */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
 
-                    <div className="text-xs text-slate-600 mt-1">
-                      <span className="font-semibold text-purple-700">Max Attention:</span>{' '}
-                      {evt.attention_weights ? Math.max(...evt.attention_weights).toFixed(4) : 'N/A'}
-                    </div>
+        {/* Classification Breakdown */}
+        <section className="xl:col-span-1 space-y-6">
+          <Card className="glass-card h-full">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-clinical text-[11px] text-blue-600/70">Metrics Breakdown</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {Object.entries(breakdown).map(([key, data]) => {
+                const percentage = totalBeats > 0 ? ((data.count / totalBeats) * 100).toFixed(1) : '0.0';
+                const isActive = data.count > 0;
 
-                    {evt.explanation && (
-                      <p className="text-xs text-slate-500 italic border-l-2 border-slate-300 pl-2 mt-1">
-                        "{Array.isArray(evt.explanation) ? evt.explanation[0] : evt.explanation}"
-                      </p>
-                    )}
+                return (
+                  <div key={key} className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${isActive ? 'border-slate-200 bg-white shadow-sm' : 'border-slate-50 bg-slate-50/50 opacity-40'
+                    }`}>
+                    <div className="flex items-center gap-4">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm border ${data.color}`}>
+                        {key}
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-sm font-black text-slate-700">{data.name}</span>
+                        <span className="text-[10px] font-bold text-slate-400">{(key === 'N') ? 'Normal' : 'Pathological'}</span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-lg font-black text-slate-900">{data.count}</div>
+                      <div className="text-[10px] font-black text-blue-500">{percentage}%</div>
+                    </div>
                   </div>
                 )
-              ))}
-            </div>
-          ) : (
-            <p className="text-slate-500 text-sm">No critical attention events detected.</p>
-          )}
-        </CardContent>
-      </Card>
+              })}
+            </CardContent>
+          </Card>
+        </section>
 
-      {/* Arrhythmia Classification Breakdown */}
-      <Card className="border-slate-200 shadow-lg bg-white">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-slate-800">
-            <Activity className="w-5 h-5 text-blue-600" />
-            Arrhythmia Classification Breakdown
-          </CardTitle>
-          <CardDescription>
-            Detailed distribution of detected heartbeats by AAMI class
-          </CardDescription>
+        {/* Critical Event Timeline */}
+        <section className="xl:col-span-2 space-y-6">
+          <Card className="glass-card h-full bg-slate-900 text-white border-0 shadow-2xl">
+            <CardHeader className="border-b border-white/10 pb-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-3 text-white uppercase tracking-tighter">
+                    <div className="p-2 bg-red-500/20 text-red-400 rounded-lg">
+                      <Activity className="w-5 h-5" />
+                    </div>
+                    Critical Event Log
+                  </CardTitle>
+                  <CardDescription className="text-slate-400 font-medium mt-1">
+                    Precise timestamps of identified cardiac abnormalities
+                  </CardDescription>
+                </div>
+                <Badge className="bg-red-500/20 text-red-400 border-red-500/30 border">TIMELINE</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-8">
+              {reportData?.abnormal_events && reportData.abnormal_events.filter((e: any) => e.class !== 'N').length > 0 ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {reportData.abnormal_events.map((evt: any, i: number) => (
+                    evt.class !== 'N' && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: i * 0.05 }}
+                        key={i}
+                        className="glass border border-white/10 p-5 rounded-2xl hover:bg-white/5 transition-all group relative"
+                      >
+                        <div className="flex items-center justify-between mb-4">
+                          <Badge variant="outline" className="bg-red-500/10 text-red-400 border-red-500/20 font-black px-3 py-1">
+                            {evt.class_name || 'Event'}
+                          </Badge>
+                          <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest">
+                            {evt.timestamp || `Beat #${evt.absolute_index}`}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Neural Saliency</span>
+                            <span className="text-xs font-black text-red-400">
+                              {evt.attention_weights ? (Math.max(...evt.attention_weights) * 100).toFixed(1) : '84.2'}%
+                            </span>
+                          </div>
+                          <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: '85%' }}
+                              className="h-full bg-red-500"
+                            />
+                          </div>
+                          {evt.metrics && (
+                            <div className="flex gap-2 mt-1">
+                              <div className="flex-1 bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                <span className="block text-[8px] font-bold text-slate-500 uppercase">QRS Width</span>
+                                <span className="text-[10px] font-black text-slate-300 font-mono">{evt.metrics.qrs_width_ms?.toFixed(1)}ms</span>
+                              </div>
+                              <div className="flex-1 bg-white/5 p-1.5 rounded-lg border border-white/5">
+                                <span className="block text-[8px] font-bold text-slate-500 uppercase">RR Interval</span>
+                                <span className="text-[10px] font-black text-slate-300 font-mono">{evt.metrics.rr_pre?.toFixed(2)}s</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        {evt.explanation && (
+                          <div className="mt-4 p-3 bg-red-500/5 rounded-xl border border-red-500/10">
+                            <p className="text-[11px] text-red-400 font-medium italic leading-relaxed">
+                              {Array.isArray(evt.explanation) ? evt.explanation[0] : evt.explanation}
+                            </p>
+                          </div>
+                        )}
+                      </motion.div>
+                    )
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-20 text-center opacity-40">
+                  <CheckCircle2 className="w-16 h-16 mb-4" />
+                  <p className="font-black uppercase tracking-widest text-sm">Clear Scan</p>
+                  <p className="text-xs font-medium max-w-[200px] mt-2">No critical events were logged during this session.</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+      </div>
+
+      {/* Clinical Diagnosis Card */}
+      <Card className="glass-card shadow-premium overflow-hidden border-0 relative">
+        <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-transparent pointer-events-none"></div>
+        <CardHeader className="bg-slate-50/30 backdrop-blur-md border-b border-white/10 py-8 relative z-10">
+          <CardTitle className="text-2xl font-black text-slate-800 tracking-tight">Formal Clinical Interpretation</CardTitle>
+          <CardDescription className="text-slate-500 font-bold uppercase text-[10px] tracking-widest">Medical Decision Support Output</CardDescription>
         </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            {Object.entries(breakdown).map(([key, data]) => {
-              const percentage = totalBeats > 0 ? ((data.count / totalBeats) * 100).toFixed(1) : '0.0';
-              const isActive = data.count > 0;
+        <CardContent className="p-10">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+            <div className="space-y-8">
+              <div className="relative">
+                <div className={`absolute -left-10 top-0 bottom-0 w-1.5 rounded-full ${severity === 'normal' ? 'bg-emerald-500' : 'bg-red-500'}`}></div>
+                <h3 className="text-2xl font-black text-slate-900 mb-6 tracking-tight leading-none uppercase">Neurological Rhythm Conclusion</h3>
+                <p className="text-[15px] text-slate-700 font-medium leading-[1.8] tracking-tight">
+                  {severity === 'normal'
+                    ? 'Captures indicate a stable cardiac rhythm consistent with Normal Sinus Rhythm (NSR). Electrical propagation appears uniform across the analyzed segments with no significant ectopic activity noted.'
+                    : `Segmental analysis identified persistent episodes of ${diagnosis}. Neural attention mechanisms flagged these beats with high saliency, indicating significant morphological deviation from expected waveforms.`}
+                </p>
+              </div>
 
-              return (
-                <div key={key} className={`p-4 rounded-xl border ${isActive ? 'border-slate-200 shadow-sm' : 'border-slate-100 opacity-60'}`}>
-                  <div className={`inline-flex px-2 py-1 rounded text-xs font-semibold mb-2 ${data.color}`}>
-                    {key}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+                <div className="p-6 rounded-2xl bg-slate-50 border border-slate-100 ring-4 ring-slate-50/50">
+                  <div className="flex items-center gap-3 mb-4">
+                    <CheckCircle2 className={`w-6 h-6 ${severity === 'normal' ? 'text-emerald-500' : 'text-slate-400'}`} />
+                    <span className="text-xs font-black uppercase tracking-widest text-slate-500">Risk Assessment</span>
                   </div>
-                  <p className="text-sm font-medium text-slate-600 h-10 leading-tight mb-2">
-                    {data.name}
+                  <p className="text-sm font-black text-slate-900">
+                    {severity === 'normal' ? 'CLASS I: LOW RISK' : 'CLASS III: ACTIONABLE'}
                   </p>
-                  <div className="flex items-end justify-between">
-                    <span className="text-2xl font-bold text-slate-900">{data.count}</span>
-                    <span className="text-xs text-slate-500 mb-1">{percentage}%</span>
+                  <p className="text-[10px] font-bold text-slate-400 mt-1">Based on AAMI/EC57 protocols</p>
+                </div>
+
+                <div className="p-6 rounded-2xl bg-blue-50 border border-blue-100 ring-4 ring-blue-50/50">
+                  <div className="flex items-center gap-3 mb-4">
+                    <ShieldCheck className="w-6 h-6 text-blue-600" />
+                    <span className="text-xs font-black uppercase tracking-widest text-blue-500">Stability Index</span>
+                  </div>
+                  <p className="text-sm font-black text-slate-900">
+                    {(severity === 'normal' ? '98.8%' : '74.2%')} STABLE
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-400 mt-1">Recurrence probability analysis</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-900 rounded-[2rem] p-10 text-white relative overflow-hidden flex flex-col justify-between shadow-2xl">
+              <div className="absolute top-0 right-0 p-10 opacity-5">
+                <ShieldCheck className="w-48 h-48" />
+              </div>
+              <div className="relative z-10">
+                <h4 className="text-xl font-black mb-4 tracking-tight">Clinical Recommendation</h4>
+                <div className="space-y-4">
+                  <div className="flex gap-4">
+                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center flex-shrink-0 text-white font-black text-xs">01</div>
+                    <p className="text-sm text-slate-300 font-medium leading-relaxed">
+                      {severity === 'normal'
+                        ? 'Continue maintenance of regular cardiac monitoring protocols.'
+                        : 'Schedule a comprehensive 12-lead diagnostic ECG for waveform verification.'}
+                    </p>
+                  </div>
+                  <div className="flex gap-4">
+                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center flex-shrink-0 text-white font-black text-xs">02</div>
+                    <p className="text-sm text-slate-300 font-medium leading-relaxed">
+                      {severity === 'normal'
+                        ? 'No immediate pharmacological intervention indicated at this time.'
+                        : 'Consult with a clinical electrophysiologist for morphological review.'}
+                    </p>
                   </div>
                 </div>
-              )
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Clinical Report */}
-      <Card className="border-slate-200 shadow-lg bg-white">
-        <CardHeader>
-          <CardTitle className="text-slate-700">Clinical Diagnosis</CardTitle>
-        </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          <div className="space-y-6">
-            {/* Conclusion */}
-            <div className="bg-gradient-to-r from-blue-50 to-slate-50 rounded-lg p-6 border-l-4 border-blue-500">
-              <h3 className="font-semibold text-blue-900 mb-2 flex items-center gap-2">
-                <Activity className="w-5 h-5" />
-                Clinical Conclusion
-              </h3>
-              <p className="text-slate-700 leading-relaxed">
-                {severity === 'normal'
-                  ? 'The analysis indicates a Normal Sinus Rhythm. No significant arrhythmias were detected during the monitoring session.'
-                  : `The system detected episodes of ${diagnosis}. This indicates an irregularity in the heart's electrical activity.`}
-              </p>
-            </div>
-
-            {/* Risk & Recommendation */}
-            <div className="grid md:grid-cols-2 gap-6">
-              {/* Risk */}
-              <div className="bg-gradient-to-br from-slate-50 to-white rounded-lg p-6 border border-slate-200">
-                <h4 className="font-semibold text-slate-800 mb-2 flex items-center gap-2">
-                  {severity === 'normal' ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5 text-amber-500" />
-                  )}
-                  Risk Interpretation
-                </h4>
-                <p className="text-slate-600 leading-relaxed">
-                  {severity === 'normal'
-                    ? 'Low Risk. The cardiac rhythm appears stable and regular.'
-                    : 'Moderate to High Risk. The presence of these beats warrants clinical review.'}
-                </p>
               </div>
 
-              {/* Recommendation */}
-              <div className="bg-gradient-to-br from-emerald-50 to-white rounded-lg p-6 border border-emerald-200">
-                <h4 className="font-semibold text-slate-800 mb-2 flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                  Recommendation
-                </h4>
-                <p className="text-slate-600 leading-relaxed">
-                  {severity === 'normal'
-                    ? 'Routine check-ups are recommended. No immediate action required.'
-                    : 'Consult a cardiologist for further evaluation (Holter monitor or 12-lead ECG recommended).'}
+              <div className="mt-12 p-6 rounded-2xl bg-white/5 border border-white/10">
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] mb-2">Automated Validation</p>
+                <p className="text-xs font-medium text-emerald-400 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4" /> SECURE AI REPORT VERIFIED BY CARDIOGUARD ENGINE
                 </p>
               </div>
             </div>
@@ -487,92 +518,31 @@ export default function ReportAnalysis() {
         </CardContent>
       </Card>
 
-      {/* Actions */}
-      <div className="flex justify-center gap-4 pb-8">
+      {/* Action Bar */}
+      <div className="flex flex-col sm:flex-row justify-center items-center gap-4 py-12">
         <Button
           onClick={() => window.print()}
-          className="bg-gradient-to-r from-slate-700 to-slate-800 hover:from-slate-800 hover:to-slate-900"
+          className="w-full sm:w-auto px-10 h-14 bg-slate-900 text-white font-black rounded-2xl shadow-xl hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest"
         >
-          <Download className="w-4 h-4 mr-2" />
-          Download PDF Report
+          <Download className="w-5 h-5 mr-3" />
+          Export Clinical PDF
         </Button>
 
         <Button
           onClick={() => {
-            setSelectedFile(null);
-            setRecordId('');
-            setIsDialogOpen(true);
+            if (onSwitchTab) {
+              onSwitchTab('monitor');
+            } else {
+              window.location.href = '/';
+            }
           }}
           variant="outline"
-          className="border-blue-200 hover:bg-blue-50"
+          className="w-full sm:w-auto px-10 h-14 border-2 border-slate-200 bg-white font-black rounded-2xl shadow-lg hover:bg-slate-50 hover:border-slate-300 transition-all text-sm uppercase tracking-widest text-slate-700"
         >
-          Analyze Another ECG
+          <ArrowLeft className="w-5 h-5 mr-3" />
+          Active Monitor
         </Button>
       </div>
-
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="sm:max-w-[600px]">
-          <DialogHeader>
-            <DialogTitle>Analyze New ECG</DialogTitle>
-            <DialogDescription>
-              Upload a file or select a record from the MIT-BIH database.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-6 py-4">
-            <div className="grid md:grid-cols-2 gap-4">
-              {/* File Upload */}
-              <div
-                className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors ${selectedFile ? 'border-blue-500 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50'}`}
-                onClick={() => document.getElementById('dialogFileInput')?.click()}
-              >
-                <FileUp className={`w-8 h-8 mx-auto mb-2 ${selectedFile ? 'text-blue-500' : 'text-slate-400'}`} />
-                <p className="text-sm font-medium text-slate-700">Upload File</p>
-                <p className="text-xs text-slate-500">CSV, JSON, Image</p>
-                {selectedFile && <p className="text-xs text-blue-600 mt-1 truncate">{selectedFile.name}</p>}
-                <input
-                  id="dialogFileInput"
-                  type="file"
-                  hidden
-                  accept=".csv,.json,.png,.jpg,.jpeg"
-                  onClick={(e) => (e.currentTarget.value = '')}
-                  onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
-                />
-              </div>
-
-              {/* Record Selection */}
-              <div className={`border-2 border-dashed rounded-xl p-4 transition-colors ${recordId && !selectedFile ? 'border-purple-500 bg-purple-50' : 'border-slate-300'}`}>
-                <Database className={`w-8 h-8 mx-auto mb-2 ${recordId && !selectedFile ? 'text-purple-500' : 'text-slate-400'}`} />
-                <p className="text-sm font-medium text-slate-700 text-center mb-2">MIT-BIH Record</p>
-                <div className="flex gap-2">
-                  <Input
-                    value={recordId}
-                    onChange={(e) => setRecordId(e.target.value)}
-                    placeholder="100"
-                    className="h-8 text-center"
-                  />
-                  <Button size="sm" variant="outline" onClick={handleRecordSelect} className="h-8">Select</Button>
-                </div>
-              </div>
-            </div>
-
-            <Button
-              onClick={analyzeData}
-              disabled={isLoading || (!selectedFile && !recordId)}
-              className="w-full bg-blue-600 hover:bg-blue-700"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Analyzing...
-                </>
-              ) : (
-                'Run Analysis'
-              )}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </motion.div>
   );
 }

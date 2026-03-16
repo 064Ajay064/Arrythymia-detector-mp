@@ -1,0 +1,12 @@
+numpy
+pandas
+scipy
+scikit-learn
+tensorflow
+matplotlib
+seaborn
+flask
+flask-cors
+pyserial
+wfdb
+pygame
