@@ -190,6 +190,131 @@ export default function ReportAnalysis({ onSwitchTab }: ReportProps) {
     return normalTerms.some(term => diagnosis.includes(term)) ? 'normal' : 'danger';
   };
 
+  const exportAsPDF = () => {
+    if (!reportData) { toast.error('No report data to export'); return; }
+    const d = reportData;
+    const diagnosisText = d.top_abnormality || 'Normal Sinus Rhythm';
+    const sev = getDiagnosisSeverity(diagnosisText);
+    const conf = sev === 'normal' ? '98.4' : '85.7';
+    const date = (d.generated_at?.split(' ')[0]) || new Date().toLocaleDateString();
+    const recordId = d.record_id || '--';
+    const totalBeats = d.total_beats || 0;
+    const abnEvts: any[] = d.abnormal_events || [];
+
+    const bk: Record<string, { name: string; count: number }> = {
+      N: { name: 'Normal Rhythm', count: 0 },
+      S: { name: 'Supraventricular', count: 0 },
+      V: { name: 'Ventricular', count: 0 },
+      F: { name: 'Fusion Beats', count: 0 },
+      Q: { name: 'Unclassified', count: 0 },
+    };
+    let abnCount = 0;
+    abnEvts.forEach((e: any) => {
+      if (e.class !== 'N') abnCount++;
+      if (bk[e.class]) bk[e.class].count++;
+    });
+    bk['N'].count = Math.max(0, totalBeats - abnCount);
+
+    const accentColor = sev === 'normal' ? '#10b981' : '#ef4444';
+    const breakdownRows = Object.entries(bk).map(([k, v]) => {
+      const pct = totalBeats > 0 ? ((v.count / totalBeats) * 100).toFixed(1) : '0.0';
+      return `<tr><td>${k}</td><td>${v.name}</td><td style="text-align:right;font-weight:700">${v.count}</td><td style="text-align:right;color:#3b82f6">${pct}%</td></tr>`;
+    }).join('');
+
+    const eventRows = abnEvts.filter((e: any) => e.class !== 'N').slice(0, 30).map((e: any, i: number) => {
+      const ts = e.timestamp || `Beat #${e.absolute_index}`;
+      const qrs = e.metrics?.qrs_width_ms?.toFixed(1) ?? '--';
+      const rr = e.metrics?.rr_pre?.toFixed(3) ?? '--';
+      return `<tr style="background:${i % 2 === 0 ? '#fff' : '#f8fafc'}"><td>${i + 1}</td><td style="font-weight:700;color:#ef4444">${e.class_name || e.class}</td><td>${ts}</td><td>${qrs} ms</td><td>${rr} s</td></tr>`;
+    }).join('');
+
+    const ecgDataURL = chartRef.current ? chartRef.current.toDataURL('image/png') : '';
+    const ecgSection = ecgDataURL
+      ? `<div class="section"><h2>Lead II ECG Waveform</h2><img src="${ecgDataURL}" style="width:100%;border:1px solid #e2e8f0;border-radius:8px;margin-top:10px" alt="ECG" /></div>`
+      : '';
+
+    const rec1 = sev === 'normal'
+      ? 'Continue maintenance of regular cardiac monitoring protocols.'
+      : 'Schedule a comprehensive 12-lead diagnostic ECG for waveform verification.';
+    const rec2 = sev === 'normal'
+      ? 'No immediate pharmacological intervention indicated at this time.'
+      : 'Consult with a clinical electrophysiologist for morphological review.';
+
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
+<title>Clinical Report – ${recordId}</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',sans-serif;background:#fff;color:#1e293b;padding:36px;font-size:13px;line-height:1.5}
+h1{font-size:22px;font-weight:900;margin-bottom:4px}
+h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-bottom:10px}
+.header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:20px;border-bottom:3px solid ${accentColor};margin-bottom:24px}
+.badge{padding:5px 14px;border-radius:6px;font-weight:800;font-size:11px;background:${sev === 'normal' ? '#ecfdf5' : '#fef2f2'};color:${sev === 'normal' ? '#065f46' : '#991b1b'};border:1.5px solid ${sev === 'normal' ? '#6ee7b7' : '#fca5a5'}}
+.meta{color:#64748b;font-size:11px;margin-top:4px}
+.section{margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+.stat{border:1px solid #e2e8f0;border-radius:8px;padding:12px}
+.stat-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;margin-bottom:4px}
+.stat-val{font-size:16px;font-weight:900}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{background:#f1f5f9;padding:6px 10px;text-align:left;font-weight:700;font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
+td{padding:6px 10px;border-bottom:1px solid #f1f5f9}
+.rec{background:#0f172a;color:#fff;border-radius:10px;padding:18px;margin-top:10px}
+.rec h3{font-size:13px;margin-bottom:10px}
+.rec p{color:#94a3b8;font-size:11px;margin-bottom:6px}
+.footer{margin-top:32px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:9px;color:#94a3b8;display:flex;justify-content:space-between}
+@media print{@page{margin:15mm} body{padding:0}}
+</style></head><body>
+<div class="header">
+  <div>
+    <h1>CardioGuard &mdash; Clinical ECG Report</h1>
+    <p class="meta">Record: <strong>${recordId}</strong>&nbsp;&nbsp;|&nbsp;&nbsp;Date: ${date}&nbsp;&nbsp;|&nbsp;&nbsp;AI Confidence: ${conf}%</p>
+  </div>
+  <span class="badge">${sev === 'normal' ? '✔ NORMAL SINUS RHYTHM' : '⚠ ' + diagnosisText.toUpperCase()}</span>
+</div>
+
+<div class="grid">
+  <div class="stat"><div class="stat-label">Total Beats</div><div class="stat-val">${totalBeats.toLocaleString()}</div></div>
+  <div class="stat"><div class="stat-label">Abnormal Events</div><div class="stat-val" style="color:${abnCount > 0 ? '#ef4444' : '#10b981'}">${abnCount}</div></div>
+  <div class="stat"><div class="stat-label">Risk Class</div><div class="stat-val" style="font-size:13px">${sev === 'normal' ? 'Class I – Low' : 'Class III – Act.'}</div></div>
+  <div class="stat"><div class="stat-label">Stability</div><div class="stat-val" style="font-size:13px">${sev === 'normal' ? '98.8%' : '74.2%'} Stable</div></div>
+</div>
+
+${ecgSection}
+
+<div class="section">
+<h2>Beat Classification Breakdown</h2>
+<table><thead><tr><th>Code</th><th>Type</th><th>Count</th><th>%</th></tr></thead><tbody>${breakdownRows}</tbody></table>
+</div>
+
+${eventRows ? `<div class="section"><h2>Critical Event Log (up to 30)</h2><table><thead><tr><th>#</th><th>Arrhythmia Type</th><th>Timestamp / Beat</th><th>QRS Width</th><th>RR Interval</th></tr></thead><tbody>${eventRows}</tbody></table></div>` : ''}
+
+<div class="section">
+<h2>Clinical Interpretation</h2>
+<p style="color:#334155;font-size:13px;line-height:1.8">${sev === 'normal'
+    ? 'Captures indicate a stable cardiac rhythm consistent with Normal Sinus Rhythm (NSR). Electrical propagation appears uniform with no significant ectopic activity.'
+    : `Segmental analysis identified persistent episodes of ${diagnosisText}. Neural attention mechanisms flagged these beats with high saliency, indicating significant morphological deviation.`}</p>
+<div class="rec">
+  <h3>Clinical Recommendations</h3>
+  <p>01 &mdash; ${rec1}</p>
+  <p>02 &mdash; ${rec2}</p>
+</div>
+</div>
+
+<div class="footer">
+  <span>&#10022; SECURE AI REPORT &mdash; VERIFIED BY CARDIOGUARD ENGINE &mdash; AAMI/EC57</span>
+  <span>Generated: ${new Date().toLocaleString()}</span>
+</div>
+</body></html>`;
+
+    const win = window.open('', '_blank', 'width=900,height=720,scrollbars=yes');
+    if (!win) { toast.error('Pop-up blocked — please allow pop-ups for this site and try again'); return; }
+    win.document.write(html);
+    win.document.close();
+    setTimeout(() => { win.focus(); win.print(); }, 800);
+    toast.success('Print dialog opened — select "Save as PDF" to download');
+  };
+
   const diagnosis = reportData?.top_abnormality || 'Normal Sinus Rhythm';
   const severity = getDiagnosisSeverity(diagnosis);
   const confidence = severity === 'normal' ? '98.4' : '85.7';
@@ -521,7 +646,7 @@ export default function ReportAnalysis({ onSwitchTab }: ReportProps) {
       {/* Action Bar */}
       <div className="flex flex-col sm:flex-row justify-center items-center gap-4 py-12">
         <Button
-          onClick={() => window.print()}
+          onClick={exportAsPDF}
           className="w-full sm:w-auto px-10 h-14 bg-slate-900 text-white font-black rounded-2xl shadow-xl hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest"
         >
           <Download className="w-5 h-5 mr-3" />

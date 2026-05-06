@@ -664,7 +664,7 @@ export default function LiveMonitor({ onSwitchTab }: LiveMonitorProps) {
             </div>
 
             <div className="flex gap-2">
-              {['Normal', 'PVC', 'APC', 'Paced'].map((label) => (
+              {['Normal', 'SVEB', 'Fusion', 'Ventricular', 'Paced'].map((label) => (
                 <div key={label} className="flex items-center gap-1.5 px-3 py-1 bg-slate-100 rounded-lg">
                   <div className={`w-1.5 h-1.5 rounded-full ${label === 'Normal' ? 'bg-emerald-500' : 'bg-red-500'}`}></div>
                   <span className="text-[10px] font-bold text-slate-500 uppercase">{label}</span>
